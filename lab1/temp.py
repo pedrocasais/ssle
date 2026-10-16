@@ -1,7 +1,10 @@
-import requests, random, time
+import requests
+import random
+import time
+import os
 
 DEVICE_ID = "sensor-001"
-INGESTION_URL = "http://127.0.0.1:5001/ingest"
+INGESTION_URL = os.getenv("INGESTION_URL", "http://127.0.0.1:5001")
 
 
 def send_temp():
@@ -11,7 +14,9 @@ def send_temp():
         payload = {"device_id": DEVICE_ID, "temp": temp}
 
         try:
-            requests.post(INGESTION_URL, json=payload)
+            res = requests.post((INGESTION_URL+"/ingest"),
+                                json=payload, timeout=5)
+            res.raise_for_status()
             print("SENT ->", payload)
         except Exception as e:
             print("Error: ", e)
