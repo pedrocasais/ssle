@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ssle-storage
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ssle-storage
+  template:
+    metadata:
+      labels:
+        app: ssle-storage
+    spec:
+      containers:
+        - name: ssle-storage
+          image: 10.255.255.245:5000/ssle-storage:1.0
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 5002
+          env:
+            - name: DB_URL 
+              value: "http://ssle-storage:5002"
+            - name: REGISTRY_URL
+              value: "http://ssle-registry:5000"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ssle-storage
+spec:
+  selector:
+    app: ssle-storage
+  ports:
+    - port: 5002
+      targetPort: 5002
+      nodePort: 30002
+  type: NodePort 

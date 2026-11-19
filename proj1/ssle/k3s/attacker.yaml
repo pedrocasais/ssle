@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ssle-attacker
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: ssle-attacker
+  template:
+    metadata:
+      labels:
+        app: ssle-attacker
+    spec:
+      containers:
+        - name: ssle-attacker
+          image: 10.255.255.245:5000/ssle-attacker:1.0
+          imagePullPolicy: Always
+          env:
+            - name: INGESTION_URL
+              value: "http://ssle-ingestion:5001"
