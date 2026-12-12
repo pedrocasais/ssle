@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ssle-ingestion
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ssle-ingestion
+  template:
+    metadata:
+      labels:
+        app: ssle-ingestion
+    spec:
+      containers:
+        - name: ssle-ingestion
+          image: 10.255.255.245:5000/ssle-ingestion:1.1
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 5001
+          env:
+            - name: INGESTION_URL
+              value: "http://ssle-ingestion:5001"
+            - name: REGISTRY_URL
+              value: "http://ssle-registry:5000"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ssle-ingestion
+spec:
+  selector:
+    app: ssle-ingestion
+  ports:
+    - port: 5001
+      targetPort: 5001
+      nodePort: 30001
+  type: NodePort

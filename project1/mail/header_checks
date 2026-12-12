@@ -1,0 +1,2 @@
+/^X-Spam-Flag:\s*YES/ WARN identified spam
+/^X-SPAM-Status:.*\bC2_MALICIOUS_CONTENT\b/ HOLD identified c2 

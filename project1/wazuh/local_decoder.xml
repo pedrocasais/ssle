@@ -1,0 +1,43 @@
+<!-- Local Decoders -->
+
+<!-- Modify it at your will. -->
+<!-- Copyright (C) 2015, Wazuh Inc. -->
+
+<!--
+  - Allowed static fields:
+  - location   - where the log came from (only on FTS)
+  - srcuser    - extracts the source username
+  - dstuser    - extracts the destination (target) username
+  - user       - an alias to dstuser (only one of the two can be used)
+  - srcip      - source ip
+  - dstip      - dst ip
+  - srcport    - source port
+  - dstport    - destination port
+  - protocol   - protocol
+  - id         - event id
+  - url        - url of the event
+  - action     - event action (deny, drop, accept, etc)
+  - status     - event status (success, failure, etc)
+  - extra_data - Any extra data
+-->
+
+<decoder name="local_decoder_example">
+    <program_name>local_decoder_example</program_name>
+</decoder>
+
+<decoder name="flask">
+	<prematch type="pcre2">"(?:GET|POST|PUT|DELETE) \S+ HTTP/1\.\d" \d{3}</prematch>
+	<regex type="pcre2">(\d+\.\d+\.\d+\.\d+) - - \[.+?\] "(\w+) (\S+) HTTP/1\.\d" (\d{3})</regex>
+	<order>srcip,protocol,url,id</order>
+</decoder>
+
+
+
+<decoder name="postfix-email-address">
+	<parent>postfix</parent>
+	<!--	<regex type="pcre2">^(.+): from=\x3C(.[^>]+)</regex> -->
+	<prematch type="pcre2">(warning|hold): header X-Spam-</prematch>
+	<regex type="pcre2">from=\x3C([^\x3E]+)\x3E to=\x3C([^\x3E]+)\x3E: (.+)$</regex>
+	<order>frommail,tomail,flag</order>
+</decoder>
+
