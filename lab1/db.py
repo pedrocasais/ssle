@@ -63,11 +63,12 @@ def store():
 @app.route("/temp/<device_id>", methods=["GET"])
 def get_temp(device_id):
     conn = sqlite3.connect(DB)
-    # rows = conn.execute(
-    #    "SELECT temperature, timestamp FROM temperatures WHERE device_id = ? ORDER BY timestamp", (device_id,),).fetchall()
-
     rows = conn.execute(
-        f"SELECT temperature, timestamp FROM temperatures WHERE device_id = '{device_id}' ORDER BY timestamp").fetchall()
+        "SELECT temperature, timestamp FROM temperatures WHERE device_id = ? ORDER BY timestamp",
+        (device_id,),).fetchall()
+
+    # rows = conn.execute(
+    #    f"SELECT temperature, timestamp FROM temperatures WHERE device_id = '{device_id}' ORDER BY timestamp").fetchall()
     conn.close()
     if not rows:
         return jsonify({"error": f"no data for {device_id}"}), 404
