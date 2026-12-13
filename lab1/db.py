@@ -3,6 +3,7 @@ import sqlite3
 import os
 import requests
 import time
+import hmac
 
 app = Flask(__name__)
 REGISTRY_URL = os.getenv("REGISTRY_URL", "http://127.0.0.1:5000")
@@ -12,11 +13,12 @@ DB_PORT = int(os.getenv("DB_PORT", "5002"))
 SERVICE_URL = os.getenv("DB_URL", f"127.0.0.1:{DB_PORT}")
 
 
-API_KEY = "123456789"
+API_KEY = os.getenv("API_KEY")
 
 
 def check_key():
-    return request.headers.get("X-API-Key") == API_KEY
+    key = request.headers.get("X-API-Key", "")
+    return bool(API_KEY) and hmac.compare_digest(key, API_KEY)
 
 
 def init_db():

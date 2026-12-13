@@ -101,8 +101,8 @@ def health_check():
 @app.route("/ping", methods=["GET"])
 def ping():
     host = request.args.get("host", "127.0.0.1")
-    out = subprocess.run(f"ping -c 1 {host}", shell=True,
-                         capture_output=True, text=True)
+    out = subprocess.run(["ping", "-c", "1", host],
+                         capture_output=True, text=True, timeout=5)
     return out.stdout, 200
 
 
