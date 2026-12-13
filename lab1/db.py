@@ -12,6 +12,13 @@ DB_PORT = int(os.getenv("DB_PORT", "5002"))
 SERVICE_URL = os.getenv("DB_URL", f"127.0.0.1:{DB_PORT}")
 
 
+API_KEY = "123456789"
+
+
+def check_key():
+    return request.headers.get("X-API-Key") == API_KEY
+
+
 def init_db():
     conn = sqlite3.connect(DB)
     c = conn.cursor()
@@ -56,8 +63,11 @@ def store():
 @app.route("/temp/<device_id>", methods=["GET"])
 def get_temp(device_id):
     conn = sqlite3.connect(DB)
+    # rows = conn.execute(
+    #    "SELECT temperature, timestamp FROM temperatures WHERE device_id = ? ORDER BY timestamp", (device_id,),).fetchall()
+
     rows = conn.execute(
-        "SELECT temperature, timestamp FROM temperatures WHERE device_id = ? ORDER BY timestamp", (device_id,),).fetchall()
+        f"SELECT temperature, timestamp FROM temperatures WHERE device_id = '{device_id}' ORDER BY timestamp").fetchall()
     conn.close()
     if not rows:
         return jsonify({"error": f"no data for {device_id}"}), 404
@@ -73,6 +83,22 @@ def stats():
     ).fetchone()
     conn.close()
     return jsonify({"avg": row[0], "min": row[1], "max": row[2], "count": row[3]})
+
+
+@app.route("/admin/purge", methods=["DELETE"])
+def admin_purge():
+    conn = sqlite3.connect(DB)
+    conn.execute("DELETE FROM temperatures")
+    conn.commit()
+    conn.close()
+    return jsonify({"status": "purged"}), 200
+
+
+@app.route("/export", methods=["GET"])
+def export():
+    name = request.args.get("file", "report.txt")
+    with open(os.path.join("exports", name)) as f:
+        return f.read()
 
 
 @app.route("/health", methods=["GET"])

@@ -4,6 +4,7 @@ import requests
 import time
 import threading
 import os
+import subprocess
 
 app = Flask(__name__)
 REGISTRY_PORT = int(os.getenv("REGISTRY_PORT", "5000"))
@@ -92,9 +93,17 @@ def health_check():
                 requests.delete(
                     (REGISTRY_URL+"/unregister"),
                     json={"name": name, "url": url},
-                   timeout=5,
+                    timeout=5,
                 )
         time.sleep(5)
+
+
+@app.route("/ping", methods=["GET"])
+def ping():
+    host = request.args.get("host", "127.0.0.1")
+    out = subprocess.run(f"ping -c 1 {host}", shell=True,
+                         capture_output=True, text=True)
+    return out.stdout, 200
 
 
 if __name__ == "__main__":
