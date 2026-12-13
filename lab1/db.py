@@ -90,6 +90,9 @@ def stats():
 
 @app.route("/admin/purge", methods=["DELETE"])
 def admin_purge():
+    if not check_key():
+        return jsonify({"error": "unauthtorized"}), 401
+
     conn = sqlite3.connect(DB)
     conn.execute("DELETE FROM temperatures")
     conn.commit()
