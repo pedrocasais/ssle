@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 import sqlite3
 import os
 import requests
@@ -100,8 +100,7 @@ def admin_purge():
 @app.route("/export", methods=["GET"])
 def export():
     name = request.args.get("file", "report.txt")
-    with open(os.path.join("exports", name)) as f:
-        return f.read()
+    return send_from_directory(os.path.join(app.root_path, "exports"), name)
 
 
 @app.route("/health", methods=["GET"])
