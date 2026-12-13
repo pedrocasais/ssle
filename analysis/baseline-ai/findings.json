@@ -1,0 +1,331 @@
+{
+  "tool": "manual-static-review",
+  "summary": {
+    "Critical": 1,
+    "High": 5,
+    "Medium": 10,
+    "Low": 9,
+    "Info": 4
+  },
+  "findings": [
+    {
+      "id": "SA-001",
+      "severity": "Critical",
+      "cwe": "CWE-306",
+      "category": "Missing Authentication",
+      "file": "registry.py",
+      "lines": "14-31",
+      "title": "Unauthenticated service registration / service impersonation",
+      "description": "Anyone who can reach the registry can POST /register under any name (e.g. storage_service). Discovery then hands that URL to ingestion/analytics, so sensor data can be redirected or fabricated stats served.",
+      "recommendation": "Require authentication (API key / mTLS / signed tokens) on /register and /unregister; restrict to an allowlist of service names and addresses."
+    },
+    {
+      "id": "SA-002",
+      "severity": "High",
+      "cwe": "CWE-306",
+      "category": "Missing Authentication",
+      "file": "registry.py",
+      "lines": "34-53",
+      "title": "Unauthenticated /unregister allows denial of service",
+      "description": "Any client can deregister any service instance, breaking discovery for the whole system.",
+      "recommendation": "Authenticate the endpoint and verify the caller owns the registration."
+    },
+    {
+      "id": "SA-003",
+      "severity": "High",
+      "cwe": "CWE-918",
+      "category": "SSRF",
+      "file": "registry.py",
+      "lines": "83-87",
+      "title": "Server-side request forgery through registered URL",
+      "description": "The health checker GETs <url>/health for attacker-supplied URLs (no scheme/host validation, redirects followed). It can probe internal hosts/ports and reveals up/down state via the registry.",
+      "recommendation": "Validate URLs against an allowlist, disallow redirects (allow_redirects=False), block link-local/metadata ranges."
+    },
+    {
+      "id": "SA-004",
+      "severity": "High",
+      "cwe": "CWE-306",
+      "category": "Missing Authentication",
+      "file": "db.py",
+      "lines": "28,56,68,88-90",
+      "title": "No access control on storage API (acknowledged TODO)",
+      "description": "/store, /temp/<device_id> and /stats are open. Anyone can write, read any device's data, or poison the dataset.",
+      "recommendation": "Implement authN/authZ (service tokens, per-device credentials) and scope reads per device."
+    },
+    {
+      "id": "SA-005",
+      "severity": "High",
+      "cwe": "CWE-290",
+      "category": "Authentication Bypass by Spoofing",
+      "file": "ingestion.py",
+      "lines": "14-23",
+      "title": "Unauthenticated ingestion; any client can spoof any device_id",
+      "description": "/ingest forwards arbitrary JSON to storage with no device authentication, so readings can be forged.",
+      "recommendation": "Authenticate devices (per-device keys / signed payloads) and bind device_id to the credential."
+    },
+    {
+      "id": "SA-006",
+      "severity": "Medium",
+      "cwe": "CWE-319",
+      "category": "Cleartext Transmission",
+      "file": "all services",
+      "lines": "-",
+      "title": "All inter-service and device traffic is plain HTTP",
+      "description": "Registry, ingestion, storage, analytics and the sensor use http://; traffic can be sniffed or modified.",
+      "recommendation": "Use TLS (ideally mTLS between services)."
+    },
+    {
+      "id": "SA-007",
+      "severity": "Medium",
+      "cwe": "CWE-209",
+      "category": "Information Exposure via Error Messages",
+      "file": "ingestion.py; analytics.py; db.py",
+      "lines": "ingestion 22-23; analytics 25-26; db 85-86",
+      "title": "Raw exception text returned to clients",
+      "description": "str(e) leaks internal URLs, ports, file/DB errors and library details.",
+      "recommendation": "Log details server-side; return generic messages."
+    },
+    {
+      "id": "SA-008",
+      "severity": "Medium",
+      "cwe": "CWE-1327",
+      "category": "Binding to All Interfaces",
+      "file": "all services",
+      "lines": "db 110; ingestion/analytics/registry main",
+      "title": "Services listen on 0.0.0.0",
+      "description": "Storage and registry are reachable from any network interface, bypassing ingestion entirely.",
+      "recommendation": "Bind to 127.0.0.1 or an internal network; firewall the storage/registry ports."
+    },
+    {
+      "id": "SA-009",
+      "severity": "Medium",
+      "cwe": "CWE-1284",
+      "category": "Improper Validation of Specified Quantity",
+      "file": "db.py",
+      "lines": "39",
+      "title": "temp accepts NaN/Infinity and any magnitude",
+      "description": "float() accepts 'nan', 'inf', 1e308. Infinity breaks AVG and produces invalid JSON ('Infinity') in /stats; absurd values skew analytics.",
+      "recommendation": "Use math.isfinite and a plausible range check; reject bool inputs."
+    },
+    {
+      "id": "SA-010",
+      "severity": "Medium",
+      "cwe": "CWE-770",
+      "category": "Resource Allocation Without Limits",
+      "file": "db.py; ingestion.py",
+      "lines": "db 34-52",
+      "title": "No size, length or rate limits",
+      "description": "device_id is unbounded, no MAX_CONTENT_LENGTH, no rate limiting -> storage exhaustion and request flooding.",
+      "recommendation": "Set MAX_CONTENT_LENGTH, cap device_id length/charset, add rate limiting and retention policy."
+    },
+    {
+      "id": "SA-011",
+      "severity": "Medium",
+      "cwe": "CWE-770",
+      "category": "Unbounded Response",
+      "file": "db.py",
+      "lines": "56-65",
+      "title": "/temp/<device_id> returns all rows with no pagination",
+      "description": "Large histories cause memory/time exhaustion and large data disclosure.",
+      "recommendation": "Add limit/offset or time-range parameters with a max page size."
+    },
+    {
+      "id": "SA-012",
+      "severity": "High",
+      "cwe": "CWE-670",
+      "category": "Always-Incorrect Control Flow",
+      "file": "registry.py",
+      "lines": "82-96",
+      "title": "Health-check loop indentation bug",
+      "description": "The try/except sits outside the inner `for service` loop, so only the last instance of each service is checked, and `url` can be stale/unbound. Dead instances stay registered and load balancing returns them.",
+      "recommendation": "Indent the try/except inside the inner loop."
+    },
+    {
+      "id": "SA-013",
+      "severity": "Medium",
+      "cwe": "CWE-248",
+      "category": "Uncaught Exception",
+      "file": "registry.py",
+      "lines": "79-97",
+      "title": "Health-check thread can die silently",
+      "description": "requests.delete() inside the except block is unguarded, and list(registry[name]) can KeyError if an entry is removed concurrently. The daemon thread then stops and health checking ends with no signal.",
+      "recommendation": "Wrap the loop body in try/except; call the removal function directly instead of HTTP-ing itself."
+    },
+    {
+      "id": "SA-014",
+      "severity": "Medium",
+      "cwe": "CWE-362",
+      "category": "Race Condition / Design Flaw",
+      "file": "registry.py; db.py; ingestion.py; analytics.py",
+      "lines": "register() before app.run()",
+      "title": "Registration happens before the server is listening; no re-registration",
+      "description": "A service registers, the health checker may probe before it is up, marks it OFFLINE and unregisters it. Services never re-register, so they vanish permanently (also after any transient failure).",
+      "recommendation": "Register after startup (or retry/heartbeat periodically) and require N consecutive failures before eviction."
+    },
+    {
+      "id": "SA-015",
+      "severity": "Medium",
+      "cwe": "CWE-362",
+      "category": "Race Condition (TOCTOU)",
+      "file": "registry.py",
+      "lines": "61-69, 23-31, 48-51",
+      "title": "Shared registry dict mutated from multiple threads without a lock",
+      "description": "load_balancer(registry.get(name)) after an earlier check can receive None/empty list (TypeError/IndexError -> 500) if the entry is removed concurrently.",
+      "recommendation": "Guard with threading.Lock and fetch the list once."
+    },
+    {
+      "id": "SA-016",
+      "severity": "Low",
+      "cwe": "CWE-20",
+      "category": "Improper Input Validation",
+      "file": "registry.py",
+      "lines": "16-20, 36-40",
+      "title": "Registry endpoints mishandle bad input",
+      "description": "get_json() returning None -> AttributeError (500); non-string name/url crash on .startswith; validation errors use 404 instead of 400.",
+      "recommendation": "Validate type/shape, return 400."
+    },
+    {
+      "id": "SA-017",
+      "severity": "Medium",
+      "cwe": "CWE-20",
+      "category": "URL Normalisation Bug",
+      "file": "registry.py",
+      "lines": "24-29, 45-48",
+      "title": "Inconsistent URL normalisation",
+      "description": "Duplicate check compares the raw URL with stored 'http://'-prefixed URLs, so duplicates accumulate; https:// URLs become 'http://https://...'; unregister can't match https entries.",
+      "recommendation": "Normalise once (parse scheme) before comparing/storing."
+    },
+    {
+      "id": "SA-018",
+      "severity": "Low",
+      "cwe": "CWE-754",
+      "category": "Improper Check for Unusual Conditions",
+      "file": "registry.py",
+      "lines": "85-89",
+      "title": "Any HTTP response counts as 'ONLINE'",
+      "description": "A 503 from /health (e.g. db.py DB error) still keeps the instance registered.",
+      "recommendation": "Call raise_for_status()/check status code."
+    },
+    {
+      "id": "SA-019",
+      "severity": "Low",
+      "cwe": "CWE-697",
+      "category": "Incorrect Comparison",
+      "file": "analytics.py",
+      "lines": "29",
+      "title": "`if avg` treats 0.0 as no data",
+      "description": "A true average of 0.0 returns null.",
+      "recommendation": "Use `avg is not None`."
+    },
+    {
+      "id": "SA-020",
+      "severity": "Low",
+      "cwe": "CWE-755",
+      "category": "Improper Exception Handling",
+      "file": "analytics.py",
+      "lines": "25-28",
+      "title": "Upstream failures reported as 404; unguarded JSON access",
+      "description": "All errors map to 404 (should be 502/503); res.json()['avg'] is outside the try and may raise KeyError/ValueError -> 500.",
+      "recommendation": "Move parsing inside try; return 502/503."
+    },
+    {
+      "id": "SA-021",
+      "severity": "Low",
+      "cwe": "CWE-396",
+      "category": "Overly Broad Exception / Missing Validation",
+      "file": "ingestion.py",
+      "lines": "16-23",
+      "title": "Body not validated; broad except; upstream error body lost",
+      "description": "get_json() may be None/invalid and is forwarded; `except Exception` hides bugs; registry lookup failures become 500 instead of 503; storage's validation message is replaced by {'stored': false}.",
+      "recommendation": "Validate payload, catch specific exceptions, proxy upstream errors properly."
+    },
+    {
+      "id": "SA-022",
+      "severity": "Low",
+      "cwe": "CWE-772",
+      "category": "Resource Leak",
+      "file": "db.py",
+      "lines": "16-25, 45-52, 58-61, 70-74",
+      "title": "SQLite connections not closed on error; no timeout",
+      "description": "No try/finally or context manager; concurrent writes with default settings can raise 'database is locked'.",
+      "recommendation": "Use `with closing(...)`, set timeout=, consider WAL mode."
+    },
+    {
+      "id": "SA-023",
+      "severity": "Low",
+      "cwe": "CWE-841",
+      "category": "Nondeterministic Ordering",
+      "file": "db.py",
+      "lines": "60",
+      "title": "ORDER BY timestamp has 1-second resolution",
+      "description": "Rows within the same second have undefined order.",
+      "recommendation": "ORDER BY timestamp, id."
+    },
+    {
+      "id": "SA-024",
+      "severity": "Low",
+      "cwe": "N/A",
+      "category": "Insecure Deployment Configuration",
+      "file": "all services",
+      "lines": "app.run(...)",
+      "title": "Flask development server used; no pinned dependencies",
+      "description": "Werkzeug dev server is not for production; no requirements file with pinned versions was provided.",
+      "recommendation": "Use gunicorn/waitress behind a reverse proxy; pin and audit dependencies."
+    },
+    {
+      "id": "SA-025",
+      "severity": "Info",
+      "cwe": "CWE-538",
+      "category": "Sensitive File in Deployment Artifacts",
+      "file": "data.db",
+      "lines": "-",
+      "title": "Database file shipped with source",
+      "description": "data.db is an unencrypted SQLite file with default permissions; keep it out of VCS/images. (File contents were not inspected.)",
+      "recommendation": "Add to .gitignore, restrict file permissions, consider encryption at rest."
+    },
+    {
+      "id": "SA-026",
+      "severity": "Info",
+      "cwe": "CWE-798",
+      "category": "Hardcoded Identity / No Credentials",
+      "file": "temp.py",
+      "lines": "6-14",
+      "title": "Hardcoded device ID and no credential",
+      "description": "Sensor identity is a constant and carries no secret.",
+      "recommendation": "Provision per-device credentials via env/secret store."
+    },
+    {
+      "id": "SA-027",
+      "severity": "Info",
+      "cwe": "CWE-400",
+      "category": "Unbounded Retry Loop",
+      "file": "db.py; ingestion.py; analytics.py",
+      "lines": "register()",
+      "title": "Infinite fixed-interval retry without backoff",
+      "description": "`while 1` with constant 5 s sleep can hammer the registry and blocks startup indefinitely.",
+      "recommendation": "Exponential backoff with jitter and a cap/alert."
+    },
+    {
+      "id": "SA-028",
+      "severity": "Low",
+      "cwe": "CWE-200",
+      "category": "Information Exposure",
+      "file": "registry.py",
+      "lines": "56-58",
+      "title": "Unauthenticated /services lists all service names",
+      "description": "Reveals system topology to any caller.",
+      "recommendation": "Require authentication."
+    },
+    {
+      "id": "SA-029",
+      "severity": "Info",
+      "cwe": "CWE-778",
+      "category": "Insufficient Logging",
+      "file": "all services",
+      "lines": "-",
+      "title": "print() only; no audit trail",
+      "description": "No structured logs for registration, unregistration or data writes, hindering incident response.",
+      "recommendation": "Add structured logging with request IDs."
+    }
+  ]
+}
