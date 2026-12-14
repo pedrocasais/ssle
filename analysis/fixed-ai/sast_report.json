@@ -1,0 +1,436 @@
+{
+  "scan": {
+    "tool": "manual-static-review",
+    "files_scanned": [
+      "analytics_1.py",
+      "db_1.py",
+      "ingestion_1.py",
+      "registry_1.py",
+      "temp_1.py",
+      "report.txt",
+      "data_1.db (not parsed)"
+    ],
+    "summary": {
+      "total": 23,
+      "Critical": 0,
+      "High": 3,
+      "Medium": 8,
+      "Low": 9,
+      "Info": 3
+    }
+  },
+  "findings": [
+    {
+      "severity": "High",
+      "confidence": "High",
+      "cwe": "CWE-306 / CWE-345",
+      "category": "Access Control",
+      "title": "Unauthenticated service registry allows service hijacking",
+      "description": "/register and /unregister require no authentication. Anyone who can reach port 5000 can register a rogue 'storage_service' or 'ingestion_service' (random.choice load-balances to it) or unregister legitimate ones. Sensor data is then silently redirected to the attacker and analytics can be fed forged values.",
+      "remediation": "Require a shared secret/mTLS or signed registrations for write endpoints; bind the registry to an internal interface; validate that name is in an allow-list.",
+      "locations": [
+        {
+          "file": "registry_1.py",
+          "line": 15
+        },
+        {
+          "file": "registry_1.py",
+          "line": 35
+        }
+      ],
+      "id": "SA-001"
+    },
+    {
+      "severity": "High",
+      "confidence": "High",
+      "cwe": "CWE-88 / CWE-918 / CWE-200",
+      "category": "Injection",
+      "title": "Unauthenticated /ping: argument injection, internal network probing, output disclosure",
+      "description": "The 'host' query parameter is passed to the ping binary unvalidated. There is no shell, so classic command injection is not possible, but a value beginning with '-' is parsed as an option (argument injection), and any internal host/IP can be probed and its ping output returned (network reconnaissance/SSRF-like). subprocess.TimeoutExpired and FileNotFoundError are not handled and produce 500s.",
+      "remediation": "Remove the endpoint (it is not needed for service discovery). If kept: require auth, validate host with ipaddress/hostname regex, pass '--' before the host, catch exceptions.",
+      "locations": [
+        {
+          "file": "registry_1.py",
+          "line": 104
+        }
+      ],
+      "id": "SA-002"
+    },
+    {
+      "severity": "High",
+      "confidence": "High",
+      "cwe": "CWE-306 / CWE-862",
+      "category": "Access Control",
+      "title": "Storage and analytics endpoints are unauthenticated (only /admin/purge is protected)",
+      "description": "/store (write), /temp/<id> and /stats (read), /export and /health on the storage service, and /average on analytics have no authentication or authorization. Anyone with network access can insert forged readings or read all data. The code's own TODO ('Access Control') confirms this is unfinished. ingestion_service also forwards to /store without any credential.",
+      "remediation": "Enforce API-key/JWT/mTLS on all non-health routes; have ingestion send a service credential; apply per-device authorization.",
+      "locations": [
+        {
+          "file": "db_1.py",
+          "line": 37
+        },
+        {
+          "file": "db_1.py",
+          "line": 65
+        },
+        {
+          "file": "db_1.py",
+          "line": 81
+        },
+        {
+          "file": "analytics_1.py",
+          "line": 19
+        }
+      ],
+      "id": "SA-003"
+    },
+    {
+      "severity": "Medium",
+      "confidence": "High",
+      "cwe": "CWE-306 / CWE-20",
+      "category": "Access Control",
+      "title": "Ingestion endpoint is open and forwards unvalidated input",
+      "description": "/ingest accepts any JSON from anyone and relays it to storage. There is no auth, schema check, rate limit or body-size limit (no MAX_CONTENT_LENGTH), enabling data poisoning and resource exhaustion. A missing or non-JSON body is forwarded as null.",
+      "remediation": "Authenticate devices, validate the schema before forwarding, set MAX_CONTENT_LENGTH and rate limits.",
+      "locations": [
+        {
+          "file": "ingestion_1.py",
+          "line": 14
+        }
+      ],
+      "id": "SA-004"
+    },
+    {
+      "severity": "Medium",
+      "confidence": "Medium",
+      "cwe": "CWE-22 / CWE-200",
+      "category": "Path Handling",
+      "title": "Unauthenticated file export with user-controlled filename",
+      "description": "'file' is user-controlled. send_from_directory uses safe_join, so '../' traversal is blocked in current Flask/Werkzeug versions, but every file placed in ./exports is downloadable by anyone and exposure depends entirely on that library behaviour. The default 'report.txt' is a hint that this folder holds reports.",
+      "remediation": "Require auth, serve only files from an explicit allow-list or by opaque ID, keep sensitive files out of the exports directory, and pin Flask/Werkzeug versions.",
+      "locations": [
+        {
+          "file": "db_1.py",
+          "line": 105
+        }
+      ],
+      "id": "SA-005"
+    },
+    {
+      "severity": "Medium",
+      "confidence": "High",
+      "cwe": "CWE-918",
+      "category": "SSRF",
+      "title": "Blind SSRF via attacker-supplied registry URLs",
+      "description": "Registered URLs are not validated (scheme, host, port). The registry's health checker issues GET <url>/health to whatever was registered, and ingestion/analytics call whatever URL discover() returns, so an attacker can make these services send requests to internal addresses (cloud metadata, other internal services).",
+      "remediation": "Allow-list hosts/networks for registrations, validate scheme and port, block link-local/metadata ranges, and authenticate registration.",
+      "locations": [
+        {
+          "file": "registry_1.py",
+          "line": 87
+        },
+        {
+          "file": "ingestion_1.py",
+          "line": 19
+        }
+      ],
+      "id": "SA-006"
+    },
+    {
+      "severity": "Medium",
+      "confidence": "High",
+      "cwe": "CWE-20 / CWE-1284",
+      "category": "Input Validation",
+      "title": "NaN/Infinity and out-of-range temperatures accepted",
+      "description": "float() accepts 'nan', 'inf', '-inf' (and JSON NaN/Infinity, and booleans). An 'inf' value stored in SQLite makes AVG/MAX infinite, and jsonify then emits non-standard JSON ('Infinity') which breaks clients. A single bad row corrupts the analytics. device_id has no length limit.",
+      "remediation": "Reject non-finite values with math.isfinite, enforce a plausible range, reject bool, cap device_id length/charset.",
+      "locations": [
+        {
+          "file": "db_1.py",
+          "line": 48
+        }
+      ],
+      "id": "SA-007"
+    },
+    {
+      "severity": "Medium",
+      "confidence": "High",
+      "cwe": "CWE-754 / CWE-456",
+      "category": "Logic Error",
+      "title": "Health checker only tests the last service of each name (indentation bug) and can raise UnboundLocalError",
+      "description": "The try/except block is outside the inner 'for service' loop, so only the last 'url' of each service name is checked; other instances are never health-checked or evicted. If a list is empty (race) 'url' is stale or undefined.",
+      "remediation": "Indent the try/except inside the inner loop and bind url per iteration.",
+      "locations": [
+        {
+          "file": "registry_1.py",
+          "line": 84
+        }
+      ],
+      "id": "SA-008"
+    },
+    {
+      "severity": "Medium",
+      "confidence": "High",
+      "cwe": "CWE-248 / CWE-755",
+      "category": "Reliability",
+      "title": "Health-check thread dies on first unhandled exception",
+      "description": "requests.delete() to the registry itself is outside any try/except. If it fails (timeout, connection error) the daemon thread terminates silently and no further health checking occurs, leaving dead services in the registry forever.",
+      "remediation": "Wrap the loop body in try/except Exception with logging; call the registry dict directly under a lock instead of an HTTP self-call.",
+      "locations": [
+        {
+          "file": "registry_1.py",
+          "line": 93
+        }
+      ],
+      "id": "SA-009"
+    },
+    {
+      "severity": "Medium",
+      "confidence": "High",
+      "cwe": "CWE-362",
+      "category": "Concurrency",
+      "title": "Shared registry dict mutated from multiple threads without locking",
+      "description": "Flask request threads and the health-check thread read/modify 'registry' concurrently. load_balancer() does random.choice(registry.get(name)) after a separate existence check, so a concurrent unregister can yield TypeError/IndexError (500).",
+      "remediation": "Guard the dict with threading.Lock, copy lists before choosing, and handle empty results.",
+      "locations": [
+        {
+          "file": "registry_1.py",
+          "line": 63
+        },
+        {
+          "file": "registry_1.py",
+          "line": 12
+        }
+      ],
+      "id": "SA-010"
+    },
+    {
+      "severity": "Medium",
+      "confidence": "High",
+      "cwe": "CWE-209",
+      "category": "Information Disclosure",
+      "title": "Raw exception text returned to clients",
+      "description": "Ingestion returns str(e) with HTTP 500 and analytics returns str(e) with 404, leaking internal service URLs, hostnames and library error details.",
+      "remediation": "Log details server-side; return generic messages and appropriate codes (502/503 for upstream failures).",
+      "locations": [
+        {
+          "file": "ingestion_1.py",
+          "line": 23
+        },
+        {
+          "file": "analytics_1.py",
+          "line": 26
+        }
+      ],
+      "id": "SA-011"
+    },
+    {
+      "severity": "Low",
+      "confidence": "High",
+      "cwe": "CWE-20 / CWE-703",
+      "category": "Input Validation",
+      "title": "Registration payload not validated; wrong status codes",
+      "description": "request.get_json() may return None (AttributeError -> 500); a non-string url crashes .startswith(). Bad input returns 404 instead of 400. Same pattern in /unregister.",
+      "remediation": "Validate JSON type and field types; return 400.",
+      "locations": [
+        {
+          "file": "registry_1.py",
+          "line": 18
+        }
+      ],
+      "id": "SA-012"
+    },
+    {
+      "severity": "Low",
+      "confidence": "High",
+      "cwe": "CWE-319",
+      "category": "Transport Security",
+      "title": "Plaintext HTTP between all components, including the API key",
+      "description": "All inter-service and device traffic uses http://. The X-API-Key for /admin/purge and all sensor data cross the network unencrypted and can be sniffed or modified.",
+      "remediation": "Terminate TLS (or mTLS) on every service; use HTTPS URLs.",
+      "locations": [
+        {
+          "file": "db_1.py",
+          "line": 16
+        },
+        {
+          "file": "temp_1.py",
+          "line": 7
+        }
+      ],
+      "id": "SA-013"
+    },
+    {
+      "severity": "Low",
+      "confidence": "Medium",
+      "cwe": "CWE-307 / CWE-755",
+      "category": "Authentication",
+      "title": "API key check: no brute-force protection; non-ASCII header can raise TypeError",
+      "description": "There is no rate limiting/lockout on /admin/purge. hmac.compare_digest raises TypeError for non-ASCII str inputs, so a crafted X-API-Key header triggers a 500 instead of 401. A destructive DELETE-all is guarded only by this one static key.",
+      "remediation": "Compare bytes (encode with utf-8), add rate limiting, consider scoped/rotating credentials and an audit log for purges.",
+      "locations": [
+        {
+          "file": "db_1.py",
+          "line": 21
+        }
+      ],
+      "id": "SA-014"
+    },
+    {
+      "severity": "Low",
+      "confidence": "High",
+      "cwe": "CWE-1327 / CWE-489",
+      "category": "Configuration",
+      "title": "Flask development server bound to 0.0.0.0 in every service",
+      "description": "app.run(host='0.0.0.0') exposes the Werkzeug dev server on all interfaces; it is not hardened for production or untrusted networks.",
+      "remediation": "Run behind gunicorn/uWSGI, bind internal services to private interfaces, firewall ports 5000-5003.",
+      "locations": [
+        {
+          "file": "registry_1.py",
+          "line": 113
+        },
+        {
+          "file": "db_1.py",
+          "line": 141
+        },
+        {
+          "file": "ingestion_1.py",
+          "line": 54
+        },
+        {
+          "file": "analytics_1.py",
+          "line": 51
+        }
+      ],
+      "id": "SA-015"
+    },
+    {
+      "severity": "Low",
+      "confidence": "High",
+      "cwe": "CWE-404 / CWE-772",
+      "category": "Resource Management",
+      "title": "SQLite connections not closed on error paths",
+      "description": "Connections are opened and closed manually without try/finally or context managers; an exception between connect and close (e.g. locked DB) leaks the handle.",
+      "remediation": "Use contextlib.closing / with blocks.",
+      "locations": [
+        {
+          "file": "db_1.py",
+          "line": 57
+        }
+      ],
+      "id": "SA-016"
+    },
+    {
+      "severity": "Low",
+      "confidence": "High",
+      "cwe": "CWE-770",
+      "category": "Denial of Service",
+      "title": "Unbounded query results and request sizes",
+      "description": "/temp/<device_id> returns every reading with no pagination/limit; no request size limits exist on any service.",
+      "remediation": "Add LIMIT/offset, time-range filters and MAX_CONTENT_LENGTH.",
+      "locations": [
+        {
+          "file": "db_1.py",
+          "line": 68
+        }
+      ],
+      "id": "SA-017"
+    },
+    {
+      "severity": "Low",
+      "confidence": "High",
+      "cwe": "CWE-476 / CWE-755 / CWE-480",
+      "category": "Logic Error",
+      "title": "Analytics: falsy-zero bug, unhandled parse errors, wrong status code",
+      "description": "'round(avg,2) if avg else None' returns None for an average of exactly 0.0. res.json()['avg'] KeyError/ValueError is not caught (500). Upstream failure is reported as 404.",
+      "remediation": "Use 'avg is not None', catch ValueError/KeyError, return 502/503.",
+      "locations": [
+        {
+          "file": "analytics_1.py",
+          "line": 29
+        }
+      ],
+      "id": "SA-018"
+    },
+    {
+      "severity": "Low",
+      "confidence": "Medium",
+      "cwe": "CWE-400 / CWE-754",
+      "category": "Reliability",
+      "title": "Health checks treat any HTTP response as online; serial 5 s timeouts",
+      "description": "res status is never checked, so a service answering 500 stays registered. Checks run serially, so many dead registered URLs delay the whole cycle.",
+      "remediation": "Check res.ok, use shorter timeouts/concurrency, cap registrations.",
+      "locations": [
+        {
+          "file": "registry_1.py",
+          "line": 89
+        }
+      ],
+      "id": "SA-019"
+    },
+    {
+      "severity": "Low",
+      "confidence": "High",
+      "cwe": "CWE-754",
+      "category": "Reliability",
+      "title": "https:// URLs are mangled and registry state is volatile",
+      "description": "Any URL not starting with 'http://' gets 'http://' prepended (https://x -> http://https://x). Registry is in-memory and services register only once at startup, so a registry restart permanently drops them.",
+      "remediation": "Parse with urllib.parse, accept http/https, add periodic re-registration/heartbeat or persistent storage.",
+      "locations": [
+        {
+          "file": "registry_1.py",
+          "line": 30
+        }
+      ],
+      "id": "SA-020"
+    },
+    {
+      "severity": "Info",
+      "confidence": "High",
+      "cwe": "CWE-200",
+      "category": "Information Disclosure",
+      "title": "Service names enumerable without authentication",
+      "description": "/services lists all registered service names.",
+      "remediation": "Restrict to authenticated callers.",
+      "locations": [
+        {
+          "file": "registry_1.py",
+          "line": 57
+        }
+      ],
+      "id": "SA-021"
+    },
+    {
+      "severity": "Info",
+      "confidence": "High",
+      "cwe": "CWE-89 (latent)",
+      "category": "Code Quality",
+      "title": "Commented-out string-concatenated SQL left in source",
+      "description": "The active query is correctly parameterized (no SQL injection today), but the commented f-string version is a SQL injection pattern that could be re-enabled by mistake.",
+      "remediation": "Delete the dead code.",
+      "locations": [
+        {
+          "file": "db_1.py",
+          "line": 72
+        }
+      ],
+      "id": "SA-022"
+    },
+    {
+      "severity": "Info",
+      "confidence": "Medium",
+      "cwe": "CWE-538",
+      "category": "Configuration",
+      "title": "Database and sample export file shipped alongside source",
+      "description": "data_1.db and report.txt were supplied with the code. Contents of the .db were not analyzed here; ensure runtime data and exports are excluded from version control/artifacts.",
+      "remediation": "Add *.db and exports/ to .gitignore; review for sensitive data.",
+      "locations": [
+        {
+          "file": "report.txt",
+          "line": null
+        }
+      ],
+      "id": "SA-023"
+    }
+  ]
+}
