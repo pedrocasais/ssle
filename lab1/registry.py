@@ -82,19 +82,19 @@ def health_check():
         for name in list(registry):
             for service in list(registry[name]):
                 url = service.get("url")
-            try:
-                res = requests.get(
-                    url + "/health",
-                    timeout=5)
-                res.close()
-                print(f"[ONLINE] {name} - {url}")
-            except requests.RequestException:
-                print(f"[OFFLINE] {name} - {url}")
-                requests.delete(
-                    (REGISTRY_URL+"/unregister"),
-                    json={"name": name, "url": url},
-                    timeout=5,
-                )
+                try:
+                    res = requests.get(
+                        url + "/health",
+                        timeout=5)
+                    res.close()
+                    print(f"[ONLINE] {name} - {url}")
+                except requests.RequestException:
+                    print(f"[OFFLINE] {name} - {url}")
+                    requests.delete(
+                        (REGISTRY_URL+"/unregister"),
+                        json={"name": name, "url": url},
+                        timeout=5,
+                    )
         time.sleep(5)
 
 
